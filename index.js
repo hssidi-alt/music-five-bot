@@ -22,12 +22,6 @@ const BASE_NODES = [
         secure: false
     },
     {
-        name: 'Jirayu-SSL',
-        url: 'lavalink.jirayu.net:443',
-        auth: 'youshallnotpass',
-        secure: true
-    },
-    {
         name: 'AjieDev-V4',
         url: 'lava-v4.ajieblogs.eu.org:443',
         auth: 'https://dsc.gg/ajidevserver',
@@ -40,9 +34,9 @@ const BASE_NODES = [
         secure: true
     },
     {
-        name: 'Serenetia-V4',
-        url: 'lavalinkv4.serenetia.com:443',
-        auth: 'https://seretia.link/discord',
+        name: 'Jirayu-SSL',
+        url: 'lavalink.jirayu.net:443',
+        auth: 'youshallnotpass',
         secure: true
     }
 ];
@@ -68,11 +62,11 @@ function hasConnectedNode(kazagumo) {
     return [...kazagumo.shoukaku.nodes.values()].some(node => node.state === 2);
 }
 
-async function waitForNode(kazagumo, timeoutMs = 8000) {
+async function waitForNode(kazagumo, timeoutMs = 10000) {
     if (hasConnectedNode(kazagumo)) return true;
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
-        await new Promise(r => setTimeout(r, 500));
+        await new Promise(r => setTimeout(r, 600));
         if (hasConnectedNode(kazagumo)) return true;
     }
     return false;
@@ -90,7 +84,7 @@ async function joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, te
         return null;
     }
 
-    const readyNode = await waitForNode(kazagumo, 7000);
+    const readyNode = await waitForNode(kazagumo, 10000);
     if (!readyNode) {
         return null;
     }
@@ -149,9 +143,9 @@ function startBot(botConfig, index) {
     }, new Connectors.DiscordJS(client), getRotatedNodes(index), {
         moveOnDisconnect: true,
         resumable: false,
-        reconnectTries: 25,
-        reconnectInterval: 6000,
-        restTimeout: 12000
+        reconnectTries: 15,
+        reconnectInterval: 20000,
+        restTimeout: 15000
     });
 
     kazagumo.shoukaku.on('ready', async (name) => {
@@ -162,7 +156,12 @@ function startBot(botConfig, index) {
     });
 
     kazagumo.shoukaku.on('error', (name, error) => {
-        console.error(`[Bot #${botNumber}] تنبيه من ${name}: ${error.message || error}`);
+        const msg = error?.message || String(error);
+        if (msg.includes('429')) {
+            console.error(`[Bot #${botNumber}] ضغط مؤقت (429) من ${name}`);
+            return;
+        }
+        console.error(`[Bot #${botNumber}] تنبيه من ${name}: ${msg}`);
     });
 
     kazagumo.on('playerStart', (player, track) => {
