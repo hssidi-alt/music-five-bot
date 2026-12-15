@@ -14,12 +14,52 @@ const BOTS_CONFIG = [
 
 const ALLOWED_GUILD = process.env.GUILD_ID;
 
-const Nodes = [{
-    name: process.env.LAVALINK_NAME || 'SerenetiaV4',
-    url: process.env.LAVALINK_URL,
-    auth: process.env.LAVALINK_AUTH,
-    secure: process.env.LAVALINK_SECURE === 'true'
-}];
+// قائمة نودات Lavalink v4 مجانية متعددة (لو فصل واحد يشبك على اللي بعده تلقائياً)
+const BASE_NODES = [
+    {
+        name: 'AjieDev-V4',
+        url: 'lava-v4.ajieblogs.eu.org:443',
+        auth: 'https://dsc.gg/ajidevserver',
+        secure: true
+    },
+    {
+        name: 'Serenetia-V4',
+        url: 'lavalinkv4.serenetia.com:443',
+        auth: 'https://seretia.link/discord',
+        secure: true
+    },
+    {
+        name: 'Jirayu-V4',
+        url: 'lavalink.jirayu.net:13592',
+        auth: 'youshallnotpass',
+        secure: false
+    },
+    {
+        name: 'Lavalink-SSL',
+        url: 'lava-all.ajieblogs.eu.org:443',
+        auth: 'https://dsc.gg/ajidevserver',
+        secure: true
+    }
+];
+
+// إذا أضفت نود خاص في Variables يضيفه أول القائمة
+if (process.env.LAVALINK_URL && process.env.LAVALINK_AUTH) {
+    const exists = BASE_NODES.some(n => n.url === process.env.LAVALINK_URL);
+    if (!exists) {
+        BASE_NODES.unshift({
+            name: process.env.LAVALINK_NAME || 'CustomNode',
+            url: process.env.LAVALINK_URL,
+            auth: process.env.LAVALINK_AUTH,
+            secure: process.env.LAVALINK_SECURE === 'true'
+        });
+    }
+}
+
+// تدوير ترتيب النودات لكل بوت عشان ما يتجمعون الـ 5 على نود واحد بنفس اللحظة
+function getRotatedNodes(index) {
+    const shift = index % BASE_NODES.length;
+    return [...BASE_NODES.slice(shift), ...BASE_NODES.slice(0, shift)];
+}
 
 async function joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, textChannelId = null) {
     if (!voiceChannelId || !ALLOWED_GUILD) return null;
@@ -84,10 +124,16 @@ function startBot(botConfig, index) {
             const guild = client.guilds.cache.get(guildId);
             if (guild) guild.shard.send(payload);
         }
-    }, new Connectors.DiscordJS(client), Nodes);
+    }, new Connectors.DiscordJS(client), getRotatedNodes(index), {
+        moveOnDisconnect: true,
+        resumable: false,
+        reconnectTries: 10,
+        reconnectInterval: 15000,
+        restTimeout: 15000
+    });
 
     kazagumo.shoukaku.on('ready', async (name) => {
-        console.log(`[Bot #${botNumber}] Lavalink Node "${name}" متصل وجاهز!`);
+        console.log(`✅ [Bot #${botNumber}] متصل بسيرفر الصوت "${name}"!`);
         try {
             await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber);
             console.log(`🔊 [Bot #${botNumber}] دخل رومه الثابت: ${voiceChannelId}`);
@@ -97,7 +143,7 @@ function startBot(botConfig, index) {
     });
 
     kazagumo.shoukaku.on('error', (name, error) => {
-        console.error(`[Bot #${botNumber}] خطأ في لافالنك "${name}":`, error);
+        console.error(`⚠️ [Bot #${botNumber}] تنبيه من "${name}":`, error.message || error);
     });
 
     kazagumo.on('playerStart', (player, track) => {
@@ -110,7 +156,6 @@ function startBot(botConfig, index) {
         }
     });
 
-    // لا يدمر المشغل بالكامل عشان يبقى البوت داخل رومه الصوتي
     kazagumo.on('playerEmpty', async (player) => {
         const channel = client.channels.cache.get(player.textId);
         if (channel && channel.isTextBased()) {
@@ -121,7 +166,6 @@ function startBot(botConfig, index) {
         } catch (_) {}
     });
 
-    // إذا تم سحب البوت أو طرده من رومه، يرجع يدخله بعد 3 ثواني
     client.on('voiceStateUpdate', async (oldState, newState) => {
         if (!voiceChannelId || newState.member?.id !== client.user?.id) return;
         if (newState.channelId !== voiceChannelId) {
@@ -129,12 +173,12 @@ function startBot(botConfig, index) {
                 try {
                     await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber);
                 } catch (_) {}
-            }, 3000);
+            }, 4000);
         }
     });
 
     client.once('ready', async () => {
-        console.log(`✅ [Bot #${botNumber}] تم تسجيل الدخول باسم: ${client.user.tag}`);
+        console.log(`🤖 [Bot #${botNumber}] تم تسجيل الدخول: ${client.user.tag}`);
 
         client.user.setPresence({
             activities: [{
@@ -243,8 +287,9 @@ function startBot(botConfig, index) {
     });
 }
 
+// تشغيل البوتات بفاصل 5 ثواني بين كل بوت لتخفيف الضغط
 BOTS_CONFIG.forEach((botConfig, index) => {
     setTimeout(() => {
         startBot(botConfig, index);
-    }, index * 2000);
+    }, index * 5000);
 });
