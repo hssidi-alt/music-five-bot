@@ -14,8 +14,13 @@ const BOTS_CONFIG = [
 
 const ALLOWED_GUILD = process.env.GUILD_ID;
 
-// قائمة نودات Lavalink v4 مجانية متعددة (لو فصل واحد يشبك على اللي بعده تلقائياً)
 const BASE_NODES = [
+    {
+        name: 'Jirayu-V4',
+        url: 'lavalink.jirayu.net:13592',
+        auth: 'youshallnotpass',
+        secure: false
+    },
     {
         name: 'AjieDev-V4',
         url: 'lava-v4.ajieblogs.eu.org:443',
@@ -29,20 +34,19 @@ const BASE_NODES = [
         secure: true
     },
     {
-        name: 'Jirayu-V4',
-        url: 'lavalink.jirayu.net:13592',
-        auth: 'youshallnotpass',
-        secure: false
-    },
-    {
         name: 'Lavalink-SSL',
         url: 'lava-all.ajieblogs.eu.org:443',
         auth: 'https://dsc.gg/ajidevserver',
         secure: true
+    },
+    {
+        name: 'Jirayu-SSL',
+        url: 'lavalink.jirayu.net:443',
+        auth: 'youshallnotpass',
+        secure: true
     }
 ];
 
-// إذا أضفت نود خاص في Variables يضيفه أول القائمة
 if (process.env.LAVALINK_URL && process.env.LAVALINK_AUTH) {
     const exists = BASE_NODES.some(n => n.url === process.env.LAVALINK_URL);
     if (!exists) {
@@ -55,7 +59,6 @@ if (process.env.LAVALINK_URL && process.env.LAVALINK_AUTH) {
     }
 }
 
-// تدوير ترتيب النودات لكل بوت عشان ما يتجمعون الـ 5 على نود واحد بنفس اللحظة
 function getRotatedNodes(index) {
     const shift = index % BASE_NODES.length;
     return [...BASE_NODES.slice(shift), ...BASE_NODES.slice(0, shift)];
@@ -69,7 +72,7 @@ async function joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, te
 
     const channel = guild.channels.cache.get(voiceChannelId);
     if (!channel || !channel.isVoiceBased()) {
-        console.error(`❌ [Bot #${botNumber}] الروم الصوتي غير موجود أو ليس صوتياً: ${voiceChannelId}`);
+        console.error(`[Bot #${botNumber}] الروم الصوتي غير موجود أو ليس صوتياً: ${voiceChannelId}`);
         return null;
     }
 
@@ -127,31 +130,32 @@ function startBot(botConfig, index) {
     }, new Connectors.DiscordJS(client), getRotatedNodes(index), {
         moveOnDisconnect: true,
         resumable: false,
-        reconnectTries: 10,
-        reconnectInterval: 15000,
-        restTimeout: 15000
+        reconnectTries: 15,
+        reconnectInterval: 8000,
+        restTimeout: 12000
     });
 
     kazagumo.shoukaku.on('ready', async (name) => {
-        console.log(`✅ [Bot #${botNumber}] متصل بسيرفر الصوت "${name}"!`);
+        console.log(`[Bot #${botNumber}] متصل بسيرفر الصوت: ${name}`);
         try {
             await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber);
-            console.log(`🔊 [Bot #${botNumber}] دخل رومه الثابت: ${voiceChannelId}`);
+            console.log(`[Bot #${botNumber}] دخل الروم الثابت: ${voiceChannelId}`);
         } catch (err) {
-            console.error(`❌ [Bot #${botNumber}] تعذر دخول الروم الثابت:`, err.message);
+            console.error(`[Bot #${botNumber}] تعذر دخول الروم الثابت:`, err.message);
         }
     });
 
     kazagumo.shoukaku.on('error', (name, error) => {
-        console.error(`⚠️ [Bot #${botNumber}] تنبيه من "${name}":`, error.message || error);
+        console.error(`[Bot #${botNumber}] تنبيه من ${name}:`, error.message || error);
     });
 
     kazagumo.on('playerStart', (player, track) => {
+        if (player.loop === 'track') return;
         const channel = client.channels.cache.get(player.textId);
         if (channel && channel.isTextBased()) {
             const embed = new EmbedBuilder()
                 .setColor('#2b2d31')
-                .setDescription(`🎵 **بدأ التشغيل:** [${track.title}](${track.uri})\n👤 **بواسطة:** ${track.requester}`);
+                .setDescription(`**بدأ التشغيل:** [${track.title}](${track.uri})\n**بواسطة:** ${track.requester}`);
             channel.send({ embeds: [embed] }).catch(() => {});
         }
     });
@@ -159,7 +163,7 @@ function startBot(botConfig, index) {
     kazagumo.on('playerEmpty', async (player) => {
         const channel = client.channels.cache.get(player.textId);
         if (channel && channel.isTextBased()) {
-            channel.send('✅ **انتهت قائمة التشغيل.**').catch(() => {});
+            channel.send('**انتهت قائمة التشغيل.**').catch(() => {});
         }
         try {
             await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, player.textId);
@@ -173,12 +177,12 @@ function startBot(botConfig, index) {
                 try {
                     await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber);
                 } catch (_) {}
-            }, 4000);
+            }, 3000);
         }
     });
 
     client.once('ready', async () => {
-        console.log(`🤖 [Bot #${botNumber}] تم تسجيل الدخول: ${client.user.tag}`);
+        console.log(`[Bot #${botNumber}] تم تسجيل الدخول: ${client.user.tag}`);
 
         client.user.setPresence({
             activities: [{
@@ -209,85 +213,129 @@ function startBot(botConfig, index) {
         if (message.author.bot || !message.guild) return;
         if (ALLOWED_GUILD && message.guild.id !== ALLOWED_GUILD) return;
 
-        const args = message.content.trim().split(/ +/);
-        const command = args.shift();
+        const content = message.content.trim();
 
-        if (!['ش', 'س', 'ت', 'ك'].includes(command)) return;
-
-        // كل بوت يرد فقط إذا كان العضو داخل الروم الصوتي المخصص لهذا البوت
-        if (!voiceChannelId || message.member.voice.channelId !== voiceChannelId) {
+        if (!voiceChannelId || message.member?.voice?.channelId !== voiceChannelId) {
             return;
         }
+
+        if (content === 'اوامر البوت' || content === 'أوامر البوت') {
+            const helpEmbed = new EmbedBuilder()
+                .setColor('#2b2d31')
+                .setTitle('اوامر بوت الاغاني')
+                .setDescription([
+                    '**ش <اسم الاغنية او الرابط>** : تشغيل اغنية من يوتيوب او ساوند كلاود او سبوتيفاي',
+                    '**ت** : تفعيل او ايقاف تكرار الاغنية الحالية',
+                    '**و** : ايقاف الاغنية مؤقتا او استكمالها',
+                    '**ص <رقم من 1 الى 150>** : رفع او خفض مستوى الصوت',
+                    '**اوامر البوت** : عرض قائمة الاوامر'
+                ].join('\n'))
+                .setFooter({ text: 'by : سكونا العتيبي - بلاك' });
+
+            return message.reply({ embeds: [helpEmbed] }).catch(() => {});
+        }
+
+        const args = content.split(/ +/);
+        const command = args.shift();
+
+        if (!['ش', 'ت', 'و', 'ص'].includes(command)) return;
 
         const existingPlayer = kazagumo.players.get(message.guild.id);
 
         if (command === 'ش') {
             const query = args.join(' ');
             if (!query) {
-                return message.reply('⚠️ **اكتب اسم الأغنية أو حط رابط (يوتيوب / ساوند كلاود / سبوتيفاي)!**\nمثال: `ش شيلة`');
+                return message.reply('**اكتب اسم الاغنية او حط الرابط بعد الامر.**\nمثال: `ش شيلة`');
             }
+
+            const statusMsg = await message.reply('**جاري البحث...**').catch(() => null);
 
             try {
                 const player = await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, message.channel.id);
                 if (!player) {
-                    return message.reply('❌ **تعذر الاتصال بالروم الصوتي المحدد لهذا البوت.**');
+                    const errText = '**تعذر الاتصال بالروم الصوتي المحدد لهذا البوت.**';
+                    return statusMsg ? statusMsg.edit(errText) : message.reply(errText);
                 }
                 player.textId = message.channel.id;
 
                 const result = await kazagumo.search(query, { requester: message.author });
                 if (!result.tracks.length) {
-                    return message.reply('❌ **ما لقيت أي نتيجة لطلبك!**');
+                    const notFoundText = '**ما لقيت اي نتيجة لطلبك.**';
+                    return statusMsg ? statusMsg.edit(notFoundText) : message.reply(notFoundText);
                 }
 
                 if (result.type === 'PLAYLIST') {
                     for (let track of result.tracks) player.queue.add(track);
-                    message.reply(`🎶 **تمت إضافة قائمة التشغيل:** \`${result.playlistName}\` (${result.tracks.length} مقطع)`);
+                    const plText = `**تمت اضافة قائمة التشغيل:** \`${result.playlistName}\` (${result.tracks.length} مقطع)`;
+                    if (statusMsg) await statusMsg.edit(plText).catch(() => {});
                 } else {
                     player.queue.add(result.tracks[0]);
                     if (player.playing || player.paused) {
-                        message.reply(`➕ **تمت الإضافة للطابور:** \`${result.tracks[0].title}\``);
+                        const addText = `**تمت الاضافة للطابور:** \`${result.tracks[0].title}\``;
+                        if (statusMsg) await statusMsg.edit(addText).catch(() => {});
+                    } else if (statusMsg) {
+                        await statusMsg.delete().catch(() => {});
                     }
                 }
 
                 if (!player.playing && !player.paused) player.play();
 
             } catch (err) {
-                console.error(err);
-                message.reply('❌ **حدث خطأ أثناء محاولة التشغيل.**');
+                console.error(`[Bot #${botNumber}] خطا اثناء التشغيل:`, err.message || err);
+                const failText = '**حدث خطا اثناء محاولة التشغيل.**';
+                if (statusMsg) statusMsg.edit(failText).catch(() => {});
+                else message.reply(failText).catch(() => {});
             }
-        }
-
-        if (command === 'س') {
-            if (!existingPlayer || !existingPlayer.queue.current) return;
-            existingPlayer.skip();
-            message.reply('⏭️ **تم تخطي الأغنية.**');
         }
 
         if (command === 'ت') {
-            if (!existingPlayer || !existingPlayer.queue.current) return;
-            if (existingPlayer.paused) {
-                return message.reply('⏸️ **الأغنية متوقفة أصلاً!**');
+            if (!existingPlayer || !existingPlayer.queue.current) {
+                return message.reply('**لا توجد اغنية شغالة حاليا.**');
             }
-            existingPlayer.pause(true);
-            message.reply('⏸️ **تم إيقاف الأغنية مؤقتاً.**');
+
+            if (existingPlayer.loop === 'track') {
+                existingPlayer.setLoop('none');
+                return message.reply('**تم ايقاف التكرار.**');
+            } else {
+                existingPlayer.setLoop('track');
+                return message.reply('**تم تفعيل تكرار الاغنية الحالية.**');
+            }
         }
 
-        if (command === 'ك') {
-            if (!existingPlayer || !existingPlayer.queue.current) return;
-            if (!existingPlayer.paused) {
-                return message.reply('▶️ **الأغنية شغالة أصلاً!**');
+        if (command === 'و') {
+            if (!existingPlayer || !existingPlayer.queue.current) {
+                return message.reply('**لا توجد اغنية شغالة حاليا.**');
             }
-            existingPlayer.pause(false);
-            message.reply('▶️ **تم استكمال الأغنية.**');
+
+            if (existingPlayer.paused) {
+                existingPlayer.pause(false);
+                return message.reply('**تم استكمال الاغنية.**');
+            } else {
+                existingPlayer.pause(true);
+                return message.reply('**تم ايقاف الاغنية مؤقتا.**');
+            }
+        }
+
+        if (command === 'ص') {
+            if (!existingPlayer || !existingPlayer.queue.current) {
+                return message.reply('**لا توجد اغنية شغالة حاليا.**');
+            }
+
+            const volume = parseInt(args[0], 10);
+            if (isNaN(volume) || volume < 1 || volume > 150) {
+                return message.reply(`**مستوى الصوت الحالي:** \`${existingPlayer.volume}%\`\nلتغييره اكتب رقم من 1 الى 150 مثل: \`ص 80\``);
+            }
+
+            await existingPlayer.setVolume(volume);
+            return message.reply(`**تم ضبط مستوى الصوت على:** \`${volume}%\``);
         }
     });
 
     client.login(token).catch(err => {
-        console.error(`❌ فشل تسجيل دخول البوت #${botNumber}:`, err.message);
+        console.error(`[Bot #${botNumber}] فشل تسجيل الدخول:`, err.message);
     });
 }
 
-// تشغيل البوتات بفاصل 5 ثواني بين كل بوت لتخفيف الضغط
 BOTS_CONFIG.forEach((botConfig, index) => {
     setTimeout(() => {
         startBot(botConfig, index);
