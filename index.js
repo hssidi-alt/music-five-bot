@@ -4,13 +4,13 @@ const { Connectors } = require('shoukaku');
 const { Kazagumo, Plugins } = require('kazagumo');
 const Spotify = require('kazagumo-spotify');
 
-const TOKENS = [
-    process.env.TOKEN_1,
-    process.env.TOKEN_2,
-    process.env.TOKEN_3,
-    process.env.TOKEN_4,
-    process.env.TOKEN_5
-].filter(Boolean);
+const BOTS_CONFIG = [
+    { token: process.env.TOKEN_1, voiceChannelId: process.env.VOICE_CHANNEL_1 },
+    { token: process.env.TOKEN_2, voiceChannelId: process.env.VOICE_CHANNEL_2 },
+    { token: process.env.TOKEN_3, voiceChannelId: process.env.VOICE_CHANNEL_3 },
+    { token: process.env.TOKEN_4, voiceChannelId: process.env.VOICE_CHANNEL_4 },
+    { token: process.env.TOKEN_5, voiceChannelId: process.env.VOICE_CHANNEL_5 }
+].filter(bot => Boolean(bot.token));
 
 const ALLOWED_GUILD = process.env.GUILD_ID;
 
@@ -21,10 +21,37 @@ const Nodes = [{
     secure: process.env.LAVALINK_SECURE === 'true'
 }];
 
-const activeBotIds = new Set();
+async function joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, textChannelId = null) {
+    if (!voiceChannelId || !ALLOWED_GUILD) return null;
 
-function startBot(token, index) {
+    const guild = client.guilds.cache.get(ALLOWED_GUILD);
+    if (!guild) return null;
+
+    const channel = guild.channels.cache.get(voiceChannelId);
+    if (!channel || !channel.isVoiceBased()) {
+        console.error(`❌ [Bot #${botNumber}] الروم الصوتي غير موجود أو ليس صوتياً: ${voiceChannelId}`);
+        return null;
+    }
+
+    let player = kazagumo.players.get(guild.id);
+    if (!player) {
+        player = await kazagumo.createPlayer({
+            guildId: guild.id,
+            textId: textChannelId || channel.id,
+            voiceId: channel.id,
+            volume: 100,
+            deaf: true
+        });
+    } else if (player.voiceId !== channel.id) {
+        await player.setVoiceChannel(channel.id);
+    }
+
+    return player;
+}
+
+function startBot(botConfig, index) {
     const botNumber = index + 1;
+    const { token, voiceChannelId } = botConfig;
 
     const client = new Client({
         intents: [
@@ -59,8 +86,14 @@ function startBot(token, index) {
         }
     }, new Connectors.DiscordJS(client), Nodes);
 
-    kazagumo.shoukaku.on('ready', (name) => {
+    kazagumo.shoukaku.on('ready', async (name) => {
         console.log(`[Bot #${botNumber}] Lavalink Node "${name}" متصل وجاهز!`);
+        try {
+            await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber);
+            console.log(`🔊 [Bot #${botNumber}] دخل رومه الثابت: ${voiceChannelId}`);
+        } catch (err) {
+            console.error(`❌ [Bot #${botNumber}] تعذر دخول الروم الثابت:`, err.message);
+        }
     });
 
     kazagumo.shoukaku.on('error', (name, error) => {
@@ -69,7 +102,7 @@ function startBot(token, index) {
 
     kazagumo.on('playerStart', (player, track) => {
         const channel = client.channels.cache.get(player.textId);
-        if (channel) {
+        if (channel && channel.isTextBased()) {
             const embed = new EmbedBuilder()
                 .setColor('#2b2d31')
                 .setDescription(`🎵 **بدأ التشغيل:** [${track.title}](${track.uri})\n👤 **بواسطة:** ${track.requester}`);
@@ -77,15 +110,30 @@ function startBot(token, index) {
         }
     });
 
-    kazagumo.on('playerEmpty', (player) => {
+    // لا يدمر المشغل بالكامل عشان يبقى البوت داخل رومه الصوتي
+    kazagumo.on('playerEmpty', async (player) => {
         const channel = client.channels.cache.get(player.textId);
-        if (channel) {
+        if (channel && channel.isTextBased()) {
             channel.send('✅ **انتهت قائمة التشغيل.**').catch(() => {});
         }
-        player.destroy();
+        try {
+            await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, player.textId);
+        } catch (_) {}
     });
 
-    client.once('ready', () => {
+    // إذا تم سحب البوت أو طرده من رومه، يرجع يدخله بعد 3 ثواني
+    client.on('voiceStateUpdate', async (oldState, newState) => {
+        if (!voiceChannelId || newState.member?.id !== client.user?.id) return;
+        if (newState.channelId !== voiceChannelId) {
+            setTimeout(async () => {
+                try {
+                    await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber);
+                } catch (_) {}
+            }, 3000);
+        }
+    });
+
+    client.once('ready', async () => {
         console.log(`✅ [Bot #${botNumber}] تم تسجيل الدخول باسم: ${client.user.tag}`);
 
         client.user.setPresence({
@@ -101,6 +149,10 @@ function startBot(token, index) {
                 guild.leave().catch(() => {});
             }
         });
+
+        try {
+            await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber);
+        } catch (_) {}
     });
 
     client.on('guildCreate', (guild) => {
@@ -118,23 +170,12 @@ function startBot(token, index) {
 
         if (!['ش', 'س', 'ت', 'ك'].includes(command)) return;
 
-        const voiceChannel = message.member.voice.channel;
-        if (!voiceChannel) {
-            return message.reply('❌ **لازم تكون داخل روم صوتي أول!**');
-        }
-
-        const existingPlayer = kazagumo.players.get(message.guild.id);
-
-        if (existingPlayer && existingPlayer.voiceId !== voiceChannel.id) {
+        // كل بوت يرد فقط إذا كان العضو داخل الروم الصوتي المخصص لهذا البوت
+        if (!voiceChannelId || message.member.voice.channelId !== voiceChannelId) {
             return;
         }
 
-        if (!existingPlayer) {
-            const otherBotPresent = voiceChannel.members.some(member =>
-                activeBotIds.has(member.id) && member.id !== client.user.id
-            );
-            if (otherBotPresent) return;
-        }
+        const existingPlayer = kazagumo.players.get(message.guild.id);
 
         if (command === 'ش') {
             const query = args.join(' ');
@@ -143,13 +184,11 @@ function startBot(token, index) {
             }
 
             try {
-                const player = await kazagumo.createPlayer({
-                    guildId: message.guild.id,
-                    textId: message.channel.id,
-                    voiceId: voiceChannel.id,
-                    volume: 100,
-                    deaf: true
-                });
+                const player = await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, message.channel.id);
+                if (!player) {
+                    return message.reply('❌ **تعذر الاتصال بالروم الصوتي المحدد لهذا البوت.**');
+                }
+                player.textId = message.channel.id;
 
                 const result = await kazagumo.search(query, { requester: message.author });
                 if (!result.tracks.length) {
@@ -175,13 +214,13 @@ function startBot(token, index) {
         }
 
         if (command === 'س') {
-            if (!existingPlayer) return;
+            if (!existingPlayer || !existingPlayer.queue.current) return;
             existingPlayer.skip();
             message.reply('⏭️ **تم تخطي الأغنية.**');
         }
 
         if (command === 'ت') {
-            if (!existingPlayer) return;
+            if (!existingPlayer || !existingPlayer.queue.current) return;
             if (existingPlayer.paused) {
                 return message.reply('⏸️ **الأغنية متوقفة أصلاً!**');
             }
@@ -190,7 +229,7 @@ function startBot(token, index) {
         }
 
         if (command === 'ك') {
-            if (!existingPlayer) return;
+            if (!existingPlayer || !existingPlayer.queue.current) return;
             if (!existingPlayer.paused) {
                 return message.reply('▶️ **الأغنية شغالة أصلاً!**');
             }
@@ -199,15 +238,13 @@ function startBot(token, index) {
         }
     });
 
-    client.login(token).then(() => {
-        activeBotIds.add(client.user.id);
-    }).catch(err => {
+    client.login(token).catch(err => {
         console.error(`❌ فشل تسجيل دخول البوت #${botNumber}:`, err.message);
     });
 }
 
-TOKENS.forEach((token, index) => {
+BOTS_CONFIG.forEach((botConfig, index) => {
     setTimeout(() => {
-        startBot(token, index);
+        startBot(botConfig, index);
     }, index * 2000);
 });
