@@ -16,10 +16,16 @@ const ALLOWED_GUILD = process.env.GUILD_ID;
 
 const BASE_NODES = [
     {
-        name: 'Jirayu-V4',
+        name: 'Jirayu-Main',
         url: 'lavalink.jirayu.net:13592',
         auth: 'youshallnotpass',
         secure: false
+    },
+    {
+        name: 'Jirayu-SSL',
+        url: 'lavalink.jirayu.net:443',
+        auth: 'youshallnotpass',
+        secure: true
     },
     {
         name: 'AjieDev-V4',
@@ -28,21 +34,15 @@ const BASE_NODES = [
         secure: true
     },
     {
-        name: 'Serenetia-V4',
-        url: 'lavalinkv4.serenetia.com:443',
-        auth: 'https://seretia.link/discord',
-        secure: true
-    },
-    {
-        name: 'Lavalink-SSL',
+        name: 'AjieDev-All',
         url: 'lava-all.ajieblogs.eu.org:443',
         auth: 'https://dsc.gg/ajidevserver',
         secure: true
     },
     {
-        name: 'Jirayu-SSL',
-        url: 'lavalink.jirayu.net:443',
-        auth: 'youshallnotpass',
+        name: 'Serenetia-V4',
+        url: 'lavalinkv4.serenetia.com:443',
+        auth: 'https://seretia.link/discord',
         secure: true
     }
 ];
@@ -64,6 +64,20 @@ function getRotatedNodes(index) {
     return [...BASE_NODES.slice(shift), ...BASE_NODES.slice(0, shift)];
 }
 
+function hasConnectedNode(kazagumo) {
+    return [...kazagumo.shoukaku.nodes.values()].some(node => node.state === 2);
+}
+
+async function waitForNode(kazagumo, timeoutMs = 8000) {
+    if (hasConnectedNode(kazagumo)) return true;
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+        await new Promise(r => setTimeout(r, 500));
+        if (hasConnectedNode(kazagumo)) return true;
+    }
+    return false;
+}
+
 async function joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, textChannelId = null) {
     if (!voiceChannelId || !ALLOWED_GUILD) return null;
 
@@ -73,6 +87,11 @@ async function joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, te
     const channel = guild.channels.cache.get(voiceChannelId);
     if (!channel || !channel.isVoiceBased()) {
         console.error(`[Bot #${botNumber}] الروم الصوتي غير موجود أو ليس صوتياً: ${voiceChannelId}`);
+        return null;
+    }
+
+    const readyNode = await waitForNode(kazagumo, 7000);
+    if (!readyNode) {
         return null;
     }
 
@@ -130,8 +149,8 @@ function startBot(botConfig, index) {
     }, new Connectors.DiscordJS(client), getRotatedNodes(index), {
         moveOnDisconnect: true,
         resumable: false,
-        reconnectTries: 15,
-        reconnectInterval: 8000,
+        reconnectTries: 25,
+        reconnectInterval: 6000,
         restTimeout: 12000
     });
 
@@ -139,14 +158,11 @@ function startBot(botConfig, index) {
         console.log(`[Bot #${botNumber}] متصل بسيرفر الصوت: ${name}`);
         try {
             await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber);
-            console.log(`[Bot #${botNumber}] دخل الروم الثابت: ${voiceChannelId}`);
-        } catch (err) {
-            console.error(`[Bot #${botNumber}] تعذر دخول الروم الثابت:`, err.message);
-        }
+        } catch (_) {}
     });
 
     kazagumo.shoukaku.on('error', (name, error) => {
-        console.error(`[Bot #${botNumber}] تنبيه من ${name}:`, error.message || error);
+        console.error(`[Bot #${botNumber}] تنبيه من ${name}: ${error.message || error}`);
     });
 
     kazagumo.on('playerStart', (player, track) => {
@@ -253,7 +269,7 @@ function startBot(botConfig, index) {
             try {
                 const player = await joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, message.channel.id);
                 if (!player) {
-                    const errText = '**تعذر الاتصال بالروم الصوتي المحدد لهذا البوت.**';
+                    const errText = '**سيرفرات الصوت مشغولة حاليا، حاول بعد ثواني.**';
                     return statusMsg ? statusMsg.edit(errText) : message.reply(errText);
                 }
                 player.textId = message.channel.id;
@@ -281,8 +297,8 @@ function startBot(botConfig, index) {
                 if (!player.playing && !player.paused) player.play();
 
             } catch (err) {
-                console.error(`[Bot #${botNumber}] خطا اثناء التشغيل:`, err.message || err);
-                const failText = '**حدث خطا اثناء محاولة التشغيل.**';
+                console.error(`[Bot #${botNumber}] خطا اثناء التشغيل: ${err.message || err}`);
+                const failText = '**حدث خطا اثناء محاولة التشغيل، جرب مرة ثانية.**';
                 if (statusMsg) statusMsg.edit(failText).catch(() => {});
                 else message.reply(failText).catch(() => {});
             }
@@ -332,7 +348,7 @@ function startBot(botConfig, index) {
     });
 
     client.login(token).catch(err => {
-        console.error(`[Bot #${botNumber}] فشل تسجيل الدخول:`, err.message);
+        console.error(`[Bot #${botNumber}] فشل تسجيل الدخول: ${err.message}`);
     });
 }
 
