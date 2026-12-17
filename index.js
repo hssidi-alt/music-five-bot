@@ -14,7 +14,18 @@ const BOTS_CONFIG = [
 
 const ALLOWED_GUILD = process.env.GUILD_ID || '1573313947413774496';
 
-const BASE_NODES = [
+const BASE_NODES = [];
+
+if (process.env.LAVALINK_URL && process.env.LAVALINK_AUTH) {
+    BASE_NODES.push({
+        name: process.env.LAVALINK_NAME || 'PrivateNode',
+        url: process.env.LAVALINK_URL,
+        auth: process.env.LAVALINK_AUTH,
+        secure: process.env.LAVALINK_SECURE === 'true'
+    });
+}
+
+BASE_NODES.push(
     {
         name: 'Jirayu-Main',
         url: 'lavalink.jirayu.net:13592',
@@ -22,36 +33,12 @@ const BASE_NODES = [
         secure: false
     },
     {
-        name: 'AjieDev-V4',
-        url: 'lava-v4.ajieblogs.eu.org:443',
-        auth: 'https://dsc.gg/ajidevserver',
-        secure: true
-    },
-    {
-        name: 'AjieDev-All',
-        url: 'lava-all.ajieblogs.eu.org:443',
-        auth: 'https://dsc.gg/ajidevserver',
-        secure: true
-    },
-    {
         name: 'Jirayu-SSL',
         url: 'lavalink.jirayu.net:443',
         auth: 'youshallnotpass',
         secure: true
     }
-];
-
-if (process.env.LAVALINK_URL && process.env.LAVALINK_AUTH) {
-    const exists = BASE_NODES.some(n => n.url === process.env.LAVALINK_URL);
-    if (!exists) {
-        BASE_NODES.unshift({
-            name: process.env.LAVALINK_NAME || 'CustomNode',
-            url: process.env.LAVALINK_URL,
-            auth: process.env.LAVALINK_AUTH,
-            secure: process.env.LAVALINK_SECURE === 'true'
-        });
-    }
-}
+);
 
 function getRotatedNodes(index) {
     const shift = index % BASE_NODES.length;
@@ -80,7 +67,7 @@ async function joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, te
 
     const channel = guild.channels.cache.get(voiceChannelId);
     if (!channel || !channel.isVoiceBased()) {
-        console.error(`[Bot #${botNumber}] الروم الصوتي غير موجود أو ليس صوتياً: ${voiceChannelId}`);
+        console.error(`[Bot #${botNumber}] الروم الصوتي غير موجود او ليس صوتيا: ${voiceChannelId}`);
         return null;
     }
 
@@ -144,7 +131,7 @@ function startBot(botConfig, index) {
         moveOnDisconnect: true,
         resumable: false,
         reconnectTries: 15,
-        reconnectInterval: 20000,
+        reconnectInterval: 25000,
         restTimeout: 15000
     });
 
@@ -157,8 +144,7 @@ function startBot(botConfig, index) {
 
     kazagumo.shoukaku.on('error', (name, error) => {
         const msg = error?.message || String(error);
-        if (msg.includes('429')) {
-            console.error(`[Bot #${botNumber}] ضغط مؤقت (429) من ${name}`);
+        if (msg.includes('429') || msg.includes('certificate has expired') || msg.includes('Unexpected server response: 200')) {
             return;
         }
         console.error(`[Bot #${botNumber}] تنبيه من ${name}: ${msg}`);
@@ -196,7 +182,7 @@ function startBot(botConfig, index) {
         }
     });
 
-    client.once('ready', async () => {
+    client.once('clientReady', async () => {
         console.log(`[Bot #${botNumber}] تم تسجيل الدخول: ${client.user.tag}`);
 
         client.user.setPresence({
