@@ -5,14 +5,14 @@ const { Kazagumo, Plugins } = require('kazagumo');
 const Spotify = require('kazagumo-spotify');
 
 const BOTS_CONFIG = [
-    { token: process.env.TOKEN_1, voiceChannelId: process.env.VOICE_CHANNEL_1 },
-    { token: process.env.TOKEN_2, voiceChannelId: process.env.VOICE_CHANNEL_2 },
-    { token: process.env.TOKEN_3, voiceChannelId: process.env.VOICE_CHANNEL_3 },
-    { token: process.env.TOKEN_4, voiceChannelId: process.env.VOICE_CHANNEL_4 },
-    { token: process.env.TOKEN_5, voiceChannelId: process.env.VOICE_CHANNEL_5 }
+    { token: process.env.TOKEN_1, voiceChannelId: process.env.VOICE_CHANNEL_1 || '1583046836908724245' },
+    { token: process.env.TOKEN_2, voiceChannelId: process.env.VOICE_CHANNEL_2 || '1583046911701815348' },
+    { token: process.env.TOKEN_3, voiceChannelId: process.env.VOICE_CHANNEL_3 || '1583046987580706986' },
+    { token: process.env.TOKEN_4, voiceChannelId: process.env.VOICE_CHANNEL_4 || '1583047058909175930' },
+    { token: process.env.TOKEN_5, voiceChannelId: process.env.VOICE_CHANNEL_5 || '1583047170695893002' }
 ].filter(bot => Boolean(bot.token));
 
-const ALLOWED_GUILD = process.env.GUILD_ID;
+const ALLOWED_GUILD = process.env.GUILD_ID || '1573313947413774496';
 
 const BASE_NODES = [
     {
@@ -201,7 +201,7 @@ function startBot(botConfig, index) {
 
         client.user.setPresence({
             activities: [{
-                name: 'by : سكونا العتيبي - بلاك',
+                name: 'by : سكونا العتيبي',
                 type: ActivityType.Playing
             }],
             status: 'online'
@@ -245,7 +245,7 @@ function startBot(botConfig, index) {
                     '**ص <رقم من 1 الى 150>** : رفع او خفض مستوى الصوت',
                     '**اوامر البوت** : عرض قائمة الاوامر'
                 ].join('\n'))
-                .setFooter({ text: 'by : سكونا العتيبي - بلاك' });
+                .setFooter({ text: 'by : سكونا العتيبي' });
 
             return message.reply({ embeds: [helpEmbed] }).catch(() => {});
         }
