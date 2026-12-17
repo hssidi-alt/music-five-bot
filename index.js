@@ -14,31 +14,62 @@ const BOTS_CONFIG = [
 
 const ALLOWED_GUILD = process.env.GUILD_ID || '1573313947413774496';
 
-const BASE_NODES = [];
-
-if (process.env.LAVALINK_URL && process.env.LAVALINK_AUTH) {
-    BASE_NODES.push({
-        name: process.env.LAVALINK_NAME || 'PrivateNode',
-        url: process.env.LAVALINK_URL,
-        auth: process.env.LAVALINK_AUTH,
-        secure: process.env.LAVALINK_SECURE === 'true'
-    });
-}
-
-BASE_NODES.push(
+const BASE_NODES = [
+    {
+        name: 'Nazha-SG1',
+        url: 'sg-1.nazha.online:443',
+        auth: 'https://discord.gg/XeSCnk57ZF',
+        secure: true
+    },
+    {
+        name: 'Nazha-SG2',
+        url: 'sg-2.nazha.online:443',
+        auth: 'https://discord.gg/XeSCnk57ZF',
+        secure: true
+    },
+    {
+        name: 'Nazha-SG3',
+        url: 'sg-3.nazha.online:443',
+        auth: 'https://discord.gg/XeSCnk57ZF',
+        secure: true
+    },
+    {
+        name: 'Nazha-Main',
+        url: 'lavalink.nazha.online:443',
+        auth: 'https://discord.gg/XeSCnk57ZF',
+        secure: true
+    },
+    {
+        name: 'HeavenCloud-Free',
+        url: 'free-lava.heavencloud.in:4000',
+        auth: 'heavencloud.in',
+        secure: false
+    },
+    {
+        name: 'Trinium-V4',
+        url: 'lavalink-v4.triniumhost.com:443',
+        auth: 'free',
+        secure: true
+    },
     {
         name: 'Jirayu-Main',
         url: 'lavalink.jirayu.net:13592',
         auth: 'youshallnotpass',
         secure: false
-    },
-    {
-        name: 'Jirayu-SSL',
-        url: 'lavalink.jirayu.net:443',
-        auth: 'youshallnotpass',
-        secure: true
     }
-);
+];
+
+if (process.env.LAVALINK_URL && process.env.LAVALINK_AUTH) {
+    const exists = BASE_NODES.some(n => n.url === process.env.LAVALINK_URL);
+    if (!exists) {
+        BASE_NODES.unshift({
+            name: process.env.LAVALINK_NAME || 'CustomNode',
+            url: process.env.LAVALINK_URL,
+            auth: process.env.LAVALINK_AUTH,
+            secure: process.env.LAVALINK_SECURE === 'true'
+        });
+    }
+}
 
 function getRotatedNodes(index) {
     const shift = index % BASE_NODES.length;
@@ -49,7 +80,7 @@ function hasConnectedNode(kazagumo) {
     return [...kazagumo.shoukaku.nodes.values()].some(node => node.state === 2);
 }
 
-async function waitForNode(kazagumo, timeoutMs = 10000) {
+async function waitForNode(kazagumo, timeoutMs = 12000) {
     if (hasConnectedNode(kazagumo)) return true;
     const start = Date.now();
     while (Date.now() - start < timeoutMs) {
@@ -71,7 +102,7 @@ async function joinAssignedVoice(client, kazagumo, voiceChannelId, botNumber, te
         return null;
     }
 
-    const readyNode = await waitForNode(kazagumo, 10000);
+    const readyNode = await waitForNode(kazagumo, 12000);
     if (!readyNode) {
         return null;
     }
@@ -130,8 +161,8 @@ function startBot(botConfig, index) {
     }, new Connectors.DiscordJS(client), getRotatedNodes(index), {
         moveOnDisconnect: true,
         resumable: false,
-        reconnectTries: 15,
-        reconnectInterval: 25000,
+        reconnectTries: 20,
+        reconnectInterval: 20000,
         restTimeout: 15000
     });
 
@@ -144,7 +175,12 @@ function startBot(botConfig, index) {
 
     kazagumo.shoukaku.on('error', (name, error) => {
         const msg = error?.message || String(error);
-        if (msg.includes('429') || msg.includes('certificate has expired') || msg.includes('Unexpected server response: 200')) {
+        if (
+            msg.includes('429') ||
+            msg.includes('certificate has expired') ||
+            msg.includes('Unexpected server response: 200') ||
+            msg.includes('Websocket closed before a connection was established')
+        ) {
             return;
         }
         console.error(`[Bot #${botNumber}] تنبيه من ${name}: ${msg}`);
