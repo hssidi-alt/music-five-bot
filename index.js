@@ -31,8 +31,40 @@ function createBotState() {
         paused: false,
         volume: 100,
         textChannelId: null,
-        reconnecting: false
+        reconnecting: false,
+        isPlayingTransition: false
     };
+}
+
+async function advanceQueue(state, guild) {
+    if (state.isPlayingTransition) return;
+    state.isPlayingTransition = true;
+
+    try {
+        if (state.loopTrack && state.current) {
+            await playTrack(state, state.current, true);
+            return;
+        }
+
+        if (state.queue.length > 0) {
+            const nextTrack = state.queue.shift();
+            await playTrack(state, nextTrack, false);
+            return;
+        }
+
+        state.current = null;
+        state.paused = false;
+        if (state.textChannelId && guild) {
+            const txt = guild.channels.cache.get(state.textChannelId);
+            if (txt && txt.isTextBased()) {
+                txt.send('**انتهت قائمة التشغيل.**').catch(() => {});
+            }
+        }
+    } catch (_) {
+        state.current = null;
+    } finally {
+        state.isPlayingTransition = false;
+    }
 }
 
 async function ensureVoiceConnection(client, state, voiceChannelId, botNumber) {
@@ -54,35 +86,13 @@ async function ensureVoiceConnection(client, state, voiceChannelId, botNumber) {
             }
         });
 
-        state.player.on(AudioPlayerStatus.Idle, async () => {
-            if (state.loopTrack && state.current) {
-                await playTrack(state, state.current, true);
-                return;
-            }
-
-            if (state.queue.length > 0) {
-                const nextTrack = state.queue.shift();
-                await playTrack(state, nextTrack, false);
-            } else {
-                state.current = null;
-                state.paused = false;
-                if (state.textChannelId) {
-                    const txt = guild.channels.cache.get(state.textChannelId);
-                    if (txt && txt.isTextBased()) {
-                        txt.send('**انتهت قائمة التشغيل.**').catch(() => {});
-                    }
-                }
-            }
+        state.player.on(AudioPlayerStatus.Idle, () => {
+            advanceQueue(state, guild).catch(() => {});
         });
 
         state.player.on('error', (err) => {
             console.error(`[Bot #${botNumber}] خطا في مشغل الصوت: ${err.message}`);
-            if (state.queue.length > 0) {
-                const nextTrack = state.queue.shift();
-                playTrack(state, nextTrack, false).catch(() => {});
-            } else {
-                state.current = null;
-            }
+            advanceQueue(state, guild).catch(() => {});
         });
     }
 
